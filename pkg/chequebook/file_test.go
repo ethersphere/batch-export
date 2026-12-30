@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -210,7 +211,8 @@ func TestCommitCompressed(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Stat: %v", err)
 		}
-		if info.Mode().Perm() != 0o644 {
+		// Windows has no such permission bits.
+		if runtime.GOOS != "windows" && info.Mode().Perm() != 0o644 {
 			t.Errorf("%s has mode %v, want 0644", name, info.Mode().Perm())
 		}
 	}
