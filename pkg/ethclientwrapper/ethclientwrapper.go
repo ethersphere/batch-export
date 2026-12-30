@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ethereum/go-ethereum"
+	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/ethereum/go-ethereum/rpc"
@@ -129,6 +130,43 @@ func (c *Client) ChainID(ctx context.Context) (*big.Int, error) {
 		}
 
 		return c.Client.ChainID(ctx)
+	})
+}
+
+// CallContract executes a read-only contract call at the given block. Unlike
+// the methods above it does not hold the client lock, so calls can run
+// concurrently; the rate limiter is safe for concurrent use.
+func (c *Client) CallContract(ctx context.Context, msg ethereum.CallMsg, blockNumber *big.Int) ([]byte, error) {
+	return retryCall(ctx, c.retryConfigFor("CallContract"), func() ([]byte, error) {
+		if err := c.applyRateLimit(ctx); err != nil {
+			return nil, err
+		}
+
+		return c.Client.CallContract(ctx, msg, blockNumber)
+	})
+}
+
+// CodeAt returns the code of the account at the given block. Like
+// CallContract, it does not hold the client lock.
+func (c *Client) CodeAt(ctx context.Context, account common.Address, blockNumber *big.Int) ([]byte, error) {
+	return retryCall(ctx, c.retryConfigFor("CodeAt"), func() ([]byte, error) {
+		if err := c.applyRateLimit(ctx); err != nil {
+			return nil, err
+		}
+
+		return c.Client.CodeAt(ctx, account, blockNumber)
+	})
+}
+
+// NonceAt returns the nonce of the account at the given block. Like
+// CallContract, it does not hold the client lock.
+func (c *Client) NonceAt(ctx context.Context, account common.Address, blockNumber *big.Int) (uint64, error) {
+	return retryCall(ctx, c.retryConfigFor("NonceAt"), func() (uint64, error) {
+		if err := c.applyRateLimit(ctx); err != nil {
+			return 0, err
+		}
+
+		return c.Client.NonceAt(ctx, account, blockNumber)
 	})
 }
 

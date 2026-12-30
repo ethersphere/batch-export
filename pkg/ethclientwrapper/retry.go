@@ -19,10 +19,10 @@ const (
 	// maxRetryDelay caps the exponential backoff between retries.
 	maxRetryDelay = 30 * time.Second
 
-	// rpcErrCodeLimitExceeded is the JSON-RPC error code endpoints return when
+	// ErrCodeLimitExceeded is the JSON-RPC error code endpoints return when
 	// the client is being rate limited. Unlike other server-side errors, it is
 	// worth retrying.
-	rpcErrCodeLimitExceeded = -32005
+	ErrCodeLimitExceeded = -32005
 )
 
 // retryConfig describes how transient RPC failures are retried. Its zero value
@@ -159,7 +159,7 @@ func isRetryable(err error) bool {
 	// replaying it would fail the same way, unless we are being rate limited.
 	var rpcErr rpc.Error
 	if errors.As(err, &rpcErr) {
-		return rpcErr.ErrorCode() == rpcErrCodeLimitExceeded
+		return rpcErr.ErrorCode() == ErrCodeLimitExceeded
 	}
 
 	// Transport level failures: timeouts, TLS handshake failures, DNS errors.
@@ -177,4 +177,22 @@ func isRetryable(err error) bool {
 		errors.Is(err, syscall.ECONNABORTED) ||
 		errors.Is(err, syscall.EPIPE) ||
 		errors.Is(err, syscall.ETIMEDOUT)
+}
+
+// IsRejected reports whether the endpoint answered and refused the request
+// itself, so that a smaller request may be accepted. Rate limiting over HTTP,
+// server failures and transport errors do not count. The JSON-RPC limit code
+// does, because some endpoints also use it for queries with too many results.
+func IsRejected(err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+
+	var httpErr rpc.HTTPError
+	if errors.As(err, &httpErr) {
+		return httpErr.StatusCode == 400 || httpErr.StatusCode == 413
+	}
+
+	var rpcErr rpc.Error
+	return errors.As(err, &rpcErr)
 }
