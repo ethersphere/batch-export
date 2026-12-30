@@ -130,6 +130,52 @@ snapshot's last block number in decimal:
 
 A non-zero exit means the new snapshot must not replace the old one.
 
+### Exporting chequebooks
+
+`export-chequebooks` writes the chequebooks deployed by the Swarm chequebook
+factory, with the owner and the withdrawable balance of each, to one JSON file.
+It is independent of the postage snapshots above.
+
+```sh
+./dist/batch-export export-chequebooks --output dist/chequebooks.json
+```
+
+Only chequebooks with funds are exported; `--include-empty` adds the rest. The
+default limits suit a public endpoint. They are upper bounds, so raise them for
+a faster one:
+
+```sh
+./dist/batch-export export-chequebooks \
+    --endpoint <YOUR_GNOSIS_RPC_ENDPOINT> \
+    --max-request 200 --concurrency 32 --batch-size 2000
+```
+
+```json
+{
+  "chainId": 100,
+  "factory": "0xc2d5a532cf69aa9a1378737d8ccdef884b6e7420",
+  "startBlock": 16515646,
+  "endBlock": 50057591,
+  "deployed": 1159032,
+  "includesEmpty": false,
+  "unreadable": [],
+  "chequebooks": [
+    {"owner": "0x…", "chequebook": "0x…", "balance": "10000000000000000"}
+  ]
+}
+```
+
+- `balance` is in the token's smallest unit (1 xBZZ = 10^16) and leaves out hard
+  deposits, which the owner cannot withdraw.
+- `unreadable` lists contracts that gave no valid answer. Any other failure
+  stops the export without writing a file.
+- The number of deployments is checked against the factory's nonce, so an
+  endpoint that leaves events out fails the export.
+- The list is a snapshot of `endBlock`: chequebooks funded or deployed later are
+  not in it.
+- The endpoint must serve historical state, because every contract is read at
+  `endBlock`. On chains other than Gnosis `--start` is required.
+
 ## Maintainers
 
 - [Bee](https://github.com/orgs/ethersphere/teams/bee) team

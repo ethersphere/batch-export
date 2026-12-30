@@ -3,6 +3,7 @@ package ethclientwrapper
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/url"
@@ -313,4 +314,40 @@ func equalInts(got, want []int) bool {
 		}
 	}
 	return true
+}
+
+func TestIsRejected(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "nil", err: nil, want: false},
+		{name: "canceled", err: context.Canceled, want: false},
+		{name: "transport error", err: errTLSHandshakeTimeout, want: false},
+		{name: "http 401", err: rpc.HTTPError{StatusCode: 401}, want: false},
+		{name: "http 403", err: rpc.HTTPError{StatusCode: 403}, want: false},
+		{name: "http 429", err: rpc.HTTPError{StatusCode: 429}, want: false},
+		{name: "http 500", err: rpc.HTTPError{StatusCode: 500}, want: false},
+		{name: "http 503", err: rpc.HTTPError{StatusCode: 503}, want: false},
+		{name: "http 400", err: rpc.HTTPError{StatusCode: 400}, want: true},
+		{name: "http 413", err: rpc.HTTPError{StatusCode: 413}, want: true},
+		{name: "invalid params", err: fakeRPCError{code: -32602}, want: true},
+		{name: "server error", err: fakeRPCError{code: -32000}, want: true},
+		{name: "limit exceeded", err: fakeRPCError{code: ErrCodeLimitExceeded}, want: true},
+		{name: "wrapped", err: fmt.Errorf("x: %w", fakeRPCError{code: -32602}), want: true},
+		{name: "joined with cancellation", err: errors.Join(fakeRPCError{code: -32602}, context.Canceled), want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := IsRejected(tt.err); got != tt.want {
+				t.Errorf("IsRejected(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
 }
